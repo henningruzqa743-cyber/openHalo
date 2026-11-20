@@ -39,6 +39,7 @@
 #include "port/atomics.h"
 #include "port/pg_bitutils.h"
 #include "utils/dynahash.h"
+#include "utils/halo_pmc.h"
 #include "utils/guc.h"
 #include "utils/lsyscache.h"
 #include "utils/memutils.h"
@@ -144,6 +145,7 @@ MultiExecPrivateHash(HashState *node)
 	TupleTableSlot *slot;
 	ExprContext *econtext;
 	uint32		hashvalue;
+	int			pmc_mode = HALO_PMC_OFF;
 
 	/*
 	 * get state info from node
@@ -157,15 +159,42 @@ MultiExecPrivateHash(HashState *node)
 	hashkeys = node->hashkeys;
 	econtext = node->ps.ps_ExprContext;
 
+	/* Halo PMC 测试代码 */
+	if (halo_pmc_list != NULL && halo_pmc_list[0] != '\0')
+	{
+		pmc_mode = halo_pmc_mode;
+		if (pmc_mode == HALO_PMC_WHOLE || pmc_mode == HALO_PMC_LOOP_PRCTL)
+		{
+			if (PmcOpen() == 0)
+				pmc_mode = HALO_PMC_OFF;
+			else if (pmc_mode == HALO_PMC_LOOP_PRCTL)
+				PmcDisable();	/* 只在代码段 2 中打开 */
+		}
+		else if (pmc_mode == HALO_PMC_LOOP_FAST)
+		{
+			if (PmcFastOpen() == 0)
+				pmc_mode = HALO_PMC_OFF;
+		}
+	}
+	/* Halo PMC 测试代码 END */
+
 	/*
 	 * Get all tuples from the node below the Hash node and insert into the
 	 * hash table (or temp files).
 	 */
 	for (;;)
 	{
+		/* 代码段 1：从下层节点取元组 */
 		slot = ExecProcNode(outerNode);
 		if (TupIsNull(slot))
 			break;
+
+		/* 代码段 2：计算 hash 值并插入 hash 表 */
+		if (pmc_mode == HALO_PMC_LOOP_PRCTL)
+			PmcEnable();
+		else if (pmc_mode == HALO_PMC_LOOP_FAST)
+			PmcFastBegin();
+
 		/* We have to compute the hash value */
 		econtext->ecxt_outertuple = slot;
 		if (ExecHashGetHashValue(hashtable, econtext, hashkeys,
@@ -189,7 +218,26 @@ MultiExecPrivateHash(HashState *node)
 			}
 			hashtable->totalTuples += 1;
 		}
+
+		if (pmc_mode == HALO_PMC_LOOP_PRCTL)
+			PmcDisable();
+		else if (pmc_mode == HALO_PMC_LOOP_FAST)
+			PmcFastEnd();
 	}
+
+	/* Halo PMC 测试代码 */
+	if (pmc_mode == HALO_PMC_WHOLE || pmc_mode == HALO_PMC_LOOP_PRCTL)
+	{
+		PmcReadData(0);
+		PmcPrint();
+		PmcClose(_PmcData);
+	}
+	else if (pmc_mode == HALO_PMC_LOOP_FAST)
+	{
+		PmcFastPrint();
+		PmcFastClose();
+	}
+	/* Halo PMC 测试代码 END */
 
 	/* resize the hash table if needed (NTUP_PER_BUCKET exceeded) */
 	if (hashtable->nbuckets != hashtable->nbuckets_optimal)

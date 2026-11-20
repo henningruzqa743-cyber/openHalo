@@ -110,6 +110,7 @@
 #include "utils/bytea.h"
 #include "utils/float.h"
 #include "utils/guc_tables.h"
+#include "utils/halo_pmc.h"
 #include "utils/memutils.h"
 #include "utils/pg_locale.h"
 #include "utils/pg_lsn.h"
@@ -3667,6 +3668,18 @@ static struct config_int ConfigureNamesInt[] =
         67108864, 1024, 1073741824,     /* mysql客户端可能会要求1GB */
         NULL, NULL, NULL
     },
+
+	/* halo pmc */
+	{
+		{"halo_pmc_mode", PGC_USERSET, CUSTOM_OPTIONS,
+			gettext_noop("Sets how HaloPMC observes the target code."),
+			gettext_noop("0 off, 1 whole loop, 2 code segment with prctl, 3 code segment with user-space read."),
+			GUC_NOT_IN_SAMPLE
+		},
+		&halo_pmc_mode,
+		HALO_PMC_WHOLE, HALO_PMC_OFF, HALO_PMC_LOOP_FAST,
+		NULL, NULL, NULL
+	},
     
 
     /* End-of-list marker */
@@ -4728,6 +4741,18 @@ static struct config_string ConfigureNamesString[] =
 		&backtrace_functions,
 		"",
 		check_backtrace_functions, assign_backtrace_functions, NULL
+	},
+
+	/* halo pmc */
+	{
+		{"halo_pmc_list", PGC_USERSET, CUSTOM_OPTIONS,
+			gettext_noop("Sets the CPU PMC counter."),
+			NULL,
+			GUC_NOT_IN_SAMPLE
+		},
+		&halo_pmc_list,
+		"",
+		NULL, NULL, NULL
 	},
 
 	/* End-of-list marker */
