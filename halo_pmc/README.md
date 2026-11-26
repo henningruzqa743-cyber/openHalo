@@ -94,5 +94,6 @@ B 比整个循环的数字还大 7 倍，并且 prctl 的内核部分被 `exclud
 ## 测试环境说明
 
 - 开发机为 Apple M1，Lima 虚拟机（Ubuntu 24.04 aarch64）里没有硬件 PMU，只能用软件事件（`task-clock` 等）验证 openHalo 内的完整流程
+- 2026-11-26 在 x86_64（Intel i7-12700H，WSL2 Ubuntu 24.04）上重走一遍：`--enable-depend` 编译安装通过，`test.sql` 的三种模式全部跑通（软件事件 task-clock 有值，mode 2 因循环内 prctl 膨胀到 mode 1 的 4.3 倍）；但 WSL2 不暴露 PMU，5 个硬件计数器全部 `No such file or directory`，mode 3 退回 `[read() fallback]`（校准开销 908 ns/次）
 - 用户态读计数器的路径在 QEMU TCG（`-cpu max,pmu=on`）中验证
 - 硬件计数器的真实数据需在 x86 / ARM 物理 Linux 机器上运行
